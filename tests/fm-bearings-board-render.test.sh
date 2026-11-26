@@ -120,6 +120,48 @@ charted_next_count() {  # <render-json>
   printf '%s' "$1" | jq -r '.stats[] | select(.label == "charted next") | .n'
 }
 
+test_every_call_card_type_links_its_pr_and_issue() {
+  local home out
+  home=$(make_home call-links)
+  out=$(render_board "$home" '[]' '[]' 0 0 '[
+    {"key":"sample-decision","type":"decision","repo":"sample","title":"Decision with both",
+     "about":"a choice","decide":"pick one",
+     "pr_url":"https://github.com/example/sample/pull/12",
+     "ref_pr_url":"https://github.com/example/other/pull/90",
+     "issue_url":"https://github.com/example/tracker/issues/34",
+     "options":[{"value":"yes","label":"Yes"}]},
+    {"key":"merge.sample-task","type":"merge","repo":"sample","title":"Merge with both","risk":"low",
+     "pr_url":"https://github.com/example/sample/pull/56",
+     "issue_url":"https://gitlab.com/group/sub/repo/-/issues/78",
+     "options":[{"value":"merge","label":"Merge now"}]},
+    {"key":"sample-credential","type":"credential","repo":"sample","title":"Credential with related PR and issue",
+     "ref_pr_url":"https://github.com/example/sample/pull/91",
+     "issue_url":"https://linear.app/example/issue/ENG-9",
+     "options":[{"value":"done","label":"Provided"}]},
+    {"key":"sample-bare","type":"decision","repo":"sample","title":"Decision with neither",
+     "options":[{"value":"yes","label":"Yes"}]}
+  ]')
+  printf '%s' "$out" | jq -e '.error == ""' >/dev/null \
+    || fail "the board rendered its fail-closed error instead of the fleet: $out"
+  printf '%s' "$out" | jq -e '
+    (.calls | length) == 4
+      and (.calls[0].refs == [
+        {kind:"PR", label:"example/sample#12", href:"https://github.com/example/sample/pull/12",
+         target:"_blank", rel:"noopener"},
+        {kind:"related PR", label:"example/other#90", href:"https://github.com/example/other/pull/90",
+         target:"_blank", rel:"noopener"},
+        {kind:"issue", label:"example/tracker#34", href:"https://github.com/example/tracker/issues/34",
+         target:"_blank", rel:"noopener"}])
+      and ([.calls[1].refs[] | [.kind, .label]]
+        == [["PR", "example/sample#56"], ["issue", "group/sub/repo#78"]])
+      and ([.calls[2].refs[] | [.kind, .label, .href]]
+        == [["related PR", "example/sample#91", "https://github.com/example/sample/pull/91"],
+            ["issue", "https://linear.app/example/issue/ENG-9", "https://linear.app/example/issue/ENG-9"]])
+      and (.calls[3].refs == [])
+  ' >/dev/null || fail "a Captain's Call card did not link its PRs and issue: $out"
+  pass "every Captain's Call card type links its PR and issue with short labels in a new tab"
+}
+
 test_a_warning_row_reads_as_a_repair_not_as_queued_work() {
   local home out
   home=$(make_home warning-badge)
@@ -296,6 +338,7 @@ EOF
 }
 
 test_full_snapshot_question_reaches_the_rendered_decision
+test_every_call_card_type_links_its_pr_and_issue
 test_an_underway_row_leads_with_the_task_name_and_keeps_its_run_status
 test_an_underway_identifier_label_is_not_replaced_by_run_status
 test_charted_next_reads_newest_filed_first

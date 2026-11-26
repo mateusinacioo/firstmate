@@ -4,8 +4,10 @@
 //
 // Usage: node board-render-harness.mjs <built-board.html>
 // Prints one JSON document:
-//   { stats:[{n,label}], captains_call:[text], underway:[{title,sub,badges}],
-//     charted:[{title,sub,badges,pickable}], empty, more, error }
+//   { stats:[{n,label}], captains_call:[text],
+//     calls:[{title,refs:[{kind,label,href,target,rel}]}],
+//     underway:[{title,sub,badges}], charted:[{title,sub,badges,pickable}],
+//     empty, more, error }
 import { readFileSync } from "node:fs";
 
 const html = readFileSync(process.argv[2], "utf8");
@@ -33,6 +35,9 @@ class Node {
         if (enabled) classes.add(c); else classes.delete(c);
         this.className = [...classes].join(" ");
         return enabled;
+      },
+      remove: (c) => {
+        this.className = this.className.split(/\s+/).filter((x) => x && x !== c).join(" ");
       },
     };
   }
@@ -115,6 +120,22 @@ const rowsOf = (container) =>
       };
     });
 
+const find = (n, cls) => n.querySelectorAll("." + cls)[0];
+const deck = byId.get("bb-call") || new Node("div");
+const calls = deck.children.map((card) => ({
+  title: find(card, "bb-decision__title")?.textContent ?? "",
+  refs: card.querySelectorAll(".bb-ref").map((ref) => {
+    const a = find(ref, "bb-decision__link");
+    return {
+      kind: find(ref, "bb-ref__k")?.textContent ?? "",
+      label: a?.textContent ?? "",
+      href: a?.href ?? "",
+      target: a?.target ?? "",
+      rel: a?.rel ?? "",
+    };
+  }),
+}));
+
 const uw = byId.get("bb-underway") || new Node("div");
 const underway = rowsOf(uw);
 const captains_call = (byId.get("bb-call") || new Node("div")).children
@@ -133,4 +154,4 @@ const empty = ch.children.filter((c) => c.className.includes("bb-empty")).map((c
 const more = ch.children.filter((c) => c.className.includes("bb-morechip")).map((c) => c.textContent);
 
 process.stdout.write(
-  JSON.stringify({ stats, captains_call, underway, charted, empty, more, error: errorText }) + "\n");
+  JSON.stringify({ stats, captains_call, calls, underway, charted, empty, more, error: errorText }) + "\n");
